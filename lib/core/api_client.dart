@@ -35,20 +35,27 @@ const bool useOfflineMocks = bool.fromEnvironment('PANTRY_OFFLINE');
 
 /// Construit le client HTTP de l'application.
 ///
-/// À compléter. Deux réglages manquent dans `BaseOptions` :
+/// Les deux délais sont courts et explicites. Sans eux, `dio` attend
+/// indéfiniment : une requête perdue laisse l'écran en chargement pour
+/// toujours, ce qui se voit en salle dès qu'une connexion est instable.
 ///
-///  - un délai de connexion et un délai de réception. Sans eux, une requête
-///    sans réponse laisse l'écran en chargement indéfiniment : lancer
-///    l'application avec `--dart-define=PANTRY_FAULT=timeout` le montre ;
-///  - un `validateStatus`. Par défaut, `dio` lève une exception sur tout ce
-///    qui n'est pas un `2xx`, y compris le `404` d'un produit absent, qui
-///    n'est pourtant pas une panne.
-///
-/// L'URL de base et les deux intercepteurs sont fournis. Leur ordre compte :
-/// le premier pose les paramètres de panne, le second les lit.
+/// `validateStatus` accepte tous les statuts inférieurs à 500. Les `4xx` ne
+/// lèvent donc pas d'exception et sont lus comme des réponses, ce qui est
+/// nécessaire pour traiter le `404` d'un produit absent comme un cas nominal
+/// plutôt que comme une panne.
 Dio createDio() {
-  final dio = Dio(BaseOptions(baseUrl: apiBaseUrl));
+  final dio = Dio(
+    BaseOptions(
+      baseUrl: apiBaseUrl,
+      connectTimeout: const Duration(seconds: 5),
+      receiveTimeout: const Duration(seconds: 5),
+      validateStatus: (status) => status != null && status < 500,
+    ),
+  );
 
+  // L'ordre compte : les intercepteurs voient la requête dans leur ordre
+  // d'enregistrement, et les mocks doivent trouver les paramètres de panne
+  // déjà posés.
   dio.interceptors.add(FaultInjectionInterceptor());
   if (useOfflineMocks) {
     dio.interceptors.add(OfflineMocksInterceptor());
