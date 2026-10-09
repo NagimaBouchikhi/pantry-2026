@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:pantry/data/stock_scope.dart';
+import 'package:pantry/blocs/stock_cubit.dart';
 import 'package:pantry/models/product.dart';
 
 /// Écran « ajouter un produit ».
@@ -21,7 +22,7 @@ import 'package:pantry/models/product.dart';
 /// si l'on est arrivé ici écran par écran. Une URL ouverte directement, un
 /// rechargement de page, ou simplement un chemin de navigation qui reconstruit
 /// la pile, laissent l'écran appelant démonté : le produit est alors perdu
-/// sans message ni erreur. Depuis que `StockScope` expose le stock partout,
+/// sans message ni erreur. Depuis que le stock est lisible depuis tout écran,
 /// remonter la valeur n'a plus lieu d'être.
 ///
 /// Depuis la séance 4, il reçoit éventuellement un produit trouvé par la
@@ -161,7 +162,7 @@ class _AddProductPageState extends State<AddProductPage> {
       expiresOn: _expiresOn,
     );
 
-    StockScope.of(context).addProduct(product);
+    context.read<StockCubit>().add(product);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('${product.displayName} ajouté au stock')),
     );

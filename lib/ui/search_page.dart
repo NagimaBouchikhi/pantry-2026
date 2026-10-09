@@ -2,13 +2,13 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:pantry/blocs/search_state.dart';
 import 'package:pantry/data/api_failure.dart';
 import 'package:pantry/data/product_repository.dart';
-import 'package:pantry/data/repository_scope.dart';
 import 'package:pantry/models/product.dart';
-import 'package:pantry/ui/search_state.dart';
 import 'package:pantry/ui/widgets/product_image.dart';
 
 /// Écran de recherche sur le service.
@@ -73,7 +73,7 @@ class _SearchPageState extends State<SearchPage> {
 
     // Le repository est lu avant toute attente : après un `await`, le
     // `BuildContext` n'est plus garanti valide.
-    final repository = RepositoryScope.of(context);
+    final repository = context.read<ProductRepository>();
     setState(() => _state = const SearchLoading());
 
     try {

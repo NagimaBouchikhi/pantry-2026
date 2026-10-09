@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:dio/dio.dart';
 
 /// Panne demandée au lancement, transmise au service par `_fault`.
@@ -10,12 +12,22 @@ import 'package:dio/dio.dart';
 /// `timeout`, `offline`. Vide par défaut.
 const String injectedFault = String.fromEnvironment('PANTRY_FAULT');
 
-/// Retard demandé au lancement, en millisecondes, transmis par `_delay_ms`.
+/// Retard demandé au lancement, transmis par `_delay_ms`.
+///
+/// Un nombre de millisecondes retarde toutes les requêtes d'autant :
 ///
 /// ```bash
 /// flutter run -d chrome --dart-define=PANTRY_DELAY_MS=3000
 /// ```
-const int injectedDelayMs = int.fromEnvironment('PANTRY_DELAY_MS');
+///
+/// `random` tire un retard différent pour chaque requête, entre 0 et 3 s. Deux
+/// requêtes parties dans un ordre peuvent alors revenir dans l'autre, ce qu'un
+/// retard fixe ne produit jamais :
+///
+/// ```bash
+/// flutter run -d chrome --dart-define=PANTRY_DELAY_MS=random
+/// ```
+const String injectedDelay = String.fromEnvironment('PANTRY_DELAY_MS');
 
 /// Pose les paramètres de panne sur **chaque** requête.
 ///
@@ -34,6 +46,11 @@ const int injectedDelayMs = int.fromEnvironment('PANTRY_DELAY_MS');
 /// la rejette par une erreur de connexion, comme un réseau coupé. Un service
 /// qui répond ne peut pas simuler sa propre absence.
 class FaultInjectionInterceptor extends Interceptor {
+  static final _random = Random();
+
+  /// Plafond du retard aléatoire, en millisecondes.
+  static const _maxRandomDelay = 3000;
+
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
     if (injectedFault == 'offline') {
@@ -48,9 +65,17 @@ class FaultInjectionInterceptor extends Interceptor {
     if (injectedFault.isNotEmpty) {
       options.queryParameters['_fault'] = injectedFault;
     }
-    if (injectedDelayMs > 0) {
-      options.queryParameters['_delay_ms'] = injectedDelayMs;
+    final delay = _delay();
+    if (delay > 0) {
+      options.queryParameters['_delay_ms'] = delay;
     }
     handler.next(options);
+  }
+
+  int _delay() {
+    if (injectedDelay == 'random') {
+      return _random.nextInt(_maxRandomDelay + 1);
+    }
+    return int.tryParse(injectedDelay) ?? 0;
   }
 }

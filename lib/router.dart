@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:pantry/data/stock_scope.dart';
+import 'package:pantry/blocs/stock_cubit.dart';
 import 'package:pantry/models/product.dart';
 import 'package:pantry/ui/add_product_page.dart';
 import 'package:pantry/ui/product_detail_page.dart';
@@ -16,11 +17,9 @@ import 'package:pantry/ui/stock_page.dart';
 /// source de vérité : coller `/product/3017620422003` ouvre la fiche, et le
 /// bouton « Retour » du navigateur fonctionne sans code supplémentaire.
 ///
-/// **La table ne reçoit plus rien.** Dans l'état obtenu à la fin du premier
-/// exercice, elle prenait le stock et ses deux opérations en paramètres, pour
-/// les faire descendre jusqu'aux écrans. Depuis que `StockScope` les expose,
-/// chaque écran les lit dans son contexte, et le routeur cesse de connaître
-/// une donnée qui ne le concerne pas.
+/// **La table ne reçoit rien.** Le stock se lit dans le contexte, par
+/// `context.read<StockCubit>()`, et le routeur ne connaît aucune donnée qui ne
+/// le concerne pas.
 ///
 /// **Les routes déclarent `pageBuilder` et non `builder`.** Avec `builder`,
 /// `go_router` choisit le type de page en cherchant un `MaterialApp` au-dessus
@@ -51,7 +50,7 @@ GoRouter createRouter() {
               // seul part dans `errorBuilder`. Rien ne garantit en revanche
               // qu'il désigne un produit du stock.
               final barcode = state.pathParameters['barcode']!;
-              final products = StockScope.of(context).products;
+              final products = context.read<StockCubit>().state.products;
               final matches = products.where((p) => p.barcode == barcode);
 
               return MaterialPage(

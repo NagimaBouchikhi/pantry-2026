@@ -1,16 +1,22 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:pantry/data/stock_scope.dart';
+import 'package:pantry/blocs/stock_cubit.dart';
+import 'package:pantry/blocs/stock_state.dart';
 import 'package:pantry/models/product.dart';
 import 'package:pantry/ui/widgets/product_list_tile.dart';
 import 'package:pantry/ui/widgets/theme_mode_menu.dart';
 
 /// Écran « mon stock » : recherche, liste, retrait par balayage.
 ///
-/// L'écran ne reçoit plus rien. Le stock et ses deux opérations sont lus dans
-/// le contexte par `StockScope.of(context)`, ce qui a fait disparaître les
-/// trois paramètres que la table de routage devait faire descendre.
+/// L'écran ne porte plus aucune règle. Le filtre et les opérations vivent
+/// dans `StockCubit` ; l'écran les déclenche par `context.read` et affiche
+/// l'état par `BlocBuilder`.
+///
+/// Seule la liste est reconstruite quand le stock change. La barre
+/// supérieure, le champ de saisie et le bouton d'action restent en place :
+/// le `BlocBuilder` n'enveloppe que ce qui dépend de l'état.
 class StockPage extends StatefulWidget {
   const StockPage({super.key});
 
@@ -19,10 +25,9 @@ class StockPage extends StatefulWidget {
 }
 
 class _StockPageState extends State<StockPage> {
+  // Le contrôleur reste dans le widget : il appartient au champ de saisie, pas
+  // à l'état métier. Le cubit ne reçoit que le texte.
   final _searchController = TextEditingController();
-
-  /// Terme de recherche courant, en minuscules.
-  String _query = '';
 
   @override
   void dispose() {
@@ -30,24 +35,8 @@ class _StockPageState extends State<StockPage> {
     super.dispose();
   }
 
-  /// Produits retenus par la recherche courante.
-  ///
-  /// Le filtrage est recalculé à chaque build. Sur dix-huit produits le coût
-  /// est nul ; sur un stock réel il faudrait le mémoriser, ce que la séance 5
-  /// obtiendra en le déplaçant dans un bloc.
-  List<Product> _results(List<Product> products) {
-    if (_query.isEmpty) {
-      return products;
-    }
-    return products.where((product) {
-      final name = product.name?.toLowerCase() ?? '';
-      final brand = product.brand?.toLowerCase() ?? '';
-      return name.contains(_query) || brand.contains(_query);
-    }).toList();
-  }
-
-  void _removeProduct(Product product, ValueChanged<String> removeProduct) {
-    removeProduct(product.barcode);
+  void _removeProduct(Product product) {
+    context.read<StockCubit>().remove(product.barcode);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('${product.displayName} retiré du stock')),
     );
@@ -55,11 +44,6 @@ class _StockPageState extends State<StockPage> {
 
   @override
   Widget build(BuildContext context) {
-    // Un seul appel, en tête de build : l'écran dépend désormais du stock, et
-    // sera reconstruit à chaque changement de liste.
-    final stock = StockScope.of(context);
-    final results = _results(stock.products);
-
     return Scaffold(
       appBar: AppBar(
         title: const Text('Mon stock'),
@@ -73,7 +57,6 @@ class _StockPageState extends State<StockPage> {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
-        // La recherche écrit elle-même dans la portée : rien à attendre ici.
         onPressed: () => context.push('/search'),
         tooltip: 'Rechercher un produit',
         icon: const Icon(Icons.search),
@@ -89,52 +72,57 @@ class _StockPageState extends State<StockPage> {
                 labelText: 'Rechercher',
                 hintText: 'Nom ou marque',
                 prefixIcon: const Icon(Icons.search),
-                suffixIcon: _query.isEmpty
-                    ? null
-                    : IconButton(
-                        tooltip: 'Effacer',
-                        icon: const Icon(Icons.close),
-                        onPressed: () {
-                          _searchController.clear();
-                          setState(() => _query = '');
-                        },
-                      ),
+                // Ne dépend que de « le filtre est-il vide ? » : le bouton ne
+                // se reconstruit pas à chaque ajout de produit.
+                suffixIcon: BlocSelector<StockCubit, StockState, bool>(
+                  selector: (state) => state.query.isNotEmpty,
+                  builder: (context, filtering) => filtering
+                      ? IconButton(
+                          tooltip: 'Effacer',
+                          icon: const Icon(Icons.close),
+                          onPressed: () {
+                            _searchController.clear();
+                            context.read<StockCubit>().filter('');
+                          },
+                        )
+                      : const SizedBox.shrink(),
+                ),
               ),
               textInputAction: TextInputAction.search,
-              onChanged: (value) =>
-                  setState(() => _query = value.trim().toLowerCase()),
+              onChanged: context.read<StockCubit>().filter,
             ),
           ),
           // Expanded : sans lui, le ListView reçoit une hauteur non bornée dans
           // la Column et lève l'exception vue en séance 2.
           Expanded(
-            child: results.isEmpty
-                ? _EmptyResults(query: _query)
-                : ListView.builder(
-                    // `.builder` ne crée que les widgets visibles. La
-                    // forme `ListView(children: [...])` créerait les
-                    // dix-huit objets d'un coup, sans construire plus
-                    // de lignes.
-                    itemCount: results.length,
-                    itemBuilder: (context, index) {
-                      final product = results[index];
-                      return Dismissible(
-                        // La clé porte l'identité de la ligne. Sans elle, la
-                        // liste réutilise l'Element de la ligne retirée pour
-                        // la suivante, et Flutter lève une exception.
-                        key: ValueKey(product.barcode),
-                        direction: DismissDirection.endToStart,
-                        background: const _DismissBackground(),
-                        onDismissed: (_) =>
-                            _removeProduct(product, stock.removeProduct),
-                        child: ProductListTile(
-                          product: product,
-                          onTap: () =>
-                              context.go('/product/${product.barcode}'),
-                        ),
-                      );
-                    },
-                  ),
+            child: BlocBuilder<StockCubit, StockState>(
+              builder: (context, state) {
+                final results = state.visibleProducts;
+                if (results.isEmpty) {
+                  return _EmptyResults(query: state.query);
+                }
+                return ListView.builder(
+                  itemCount: results.length,
+                  itemBuilder: (context, index) {
+                    final product = results[index];
+                    return Dismissible(
+                      // La clé porte l'identité de la ligne. Sans elle, la
+                      // liste réutilise l'Element de la ligne retirée pour la
+                      // suivante, et Flutter lève une exception.
+                      key: ValueKey(product.barcode),
+                      direction: DismissDirection.endToStart,
+                      background: const _DismissBackground(),
+                      onDismissed: (_) => _removeProduct(product),
+                      child: ProductListTile(
+                        product: product,
+                        onTap: () =>
+                            context.go('/product/${product.barcode}'),
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
           ),
         ],
       ),
