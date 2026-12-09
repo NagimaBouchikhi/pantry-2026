@@ -1,10 +1,11 @@
 import 'dart:async';
 
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:pantry/blocs/search_bloc.dart';
+import 'package:pantry/blocs/search_event.dart';
 import 'package:pantry/blocs/search_state.dart';
 import 'package:pantry/data/api_failure.dart';
 import 'package:pantry/data/product_repository.dart';
@@ -13,134 +14,50 @@ import 'package:pantry/ui/widgets/product_image.dart';
 
 /// Écran de recherche sur le service.
 ///
-/// La saisie est interprétée : une saisie faite uniquement de chiffres est un
-/// code-barres et part en lecture directe, le reste part en recherche plein
-/// texte. Le scan de la séance 8 remplira ce même champ.
+/// L'écran ne porte plus de logique : il crée son `SearchBloc`, lui transmet
+/// la saisie, et affiche l'état. La recherche part au fil de la frappe, une
+/// fois la saisie arrêtée ; le transformer du bloc en décide.
 ///
-/// La longueur n'est pas vérifiée ici. C'est le service qui juge un code
-/// valide, et `123` doit lui parvenir pour qu'il réponde `200` avec
-/// `status: 0` : filtrer en amont masquerait le cas que l'écran doit savoir
-/// traiter.
+/// Le bloc est créé **par l'écran**, et non à la racine : son état ne sert
+/// qu'ici, et `BlocProvider` le ferme quand l'écran disparaît, ce qui annule
+/// la requête en cours.
 ///
 /// Un résultat touché ouvre le formulaire d'ajout, qui écrit lui-même dans le
 /// stock : l'écran n'attend aucune valeur en retour.
-class SearchPage extends StatefulWidget {
+class SearchPage extends StatelessWidget {
   const SearchPage({super.key});
 
   @override
-  State<SearchPage> createState() => _SearchPageState();
+  Widget build(BuildContext context) {
+    return BlocProvider(
+      create: (context) => SearchBloc(context.read<ProductRepository>()),
+      child: const _SearchView(),
+    );
+  }
 }
 
-class _SearchPageState extends State<SearchPage> {
+class _SearchView extends StatefulWidget {
+  const _SearchView();
+
+  @override
+  State<_SearchView> createState() => _SearchViewState();
+}
+
+class _SearchViewState extends State<_SearchView> {
+  // Le contrôleur appartient au champ de saisie, pas à l'état de la
+  // recherche : il reste dans le widget, qui le libère.
   final _controller = TextEditingController();
-
-  SearchState _state = const SearchEmpty();
-
-  /// Jeton de la requête en cours.
-  ///
-  /// Rien n'annule un `Future` : sans ce jeton, une recherche lancée puis
-  /// remplacée continue jusqu'au bout, et sa réponse peut écraser celle de la
-  /// requête suivante si elle arrive après. L'annulation est explicite.
-  CancelToken? _inFlight;
-
-  static final _barcodePattern = RegExp(r'^\d+$');
 
   @override
   void dispose() {
-    // La requête en cours n'a plus de destinataire : la laisser vivre
-    // consommerait du réseau pour un écran détruit.
-    _inFlight?.cancel('écran quitté');
     _controller.dispose();
     super.dispose();
   }
 
-  Future<void> _search({int page = 1}) async {
-    final terms = _controller.text.trim();
-
-    // L'annulation précède tout retour anticipé : une saisie vidée pendant
-    // une requête ne doit pas voir revenir la réponse de cette requête.
-    // Remettre `_inFlight` à `null` écarte aussi une réponse déjà arrivée,
-    // que l'annulation ne peut plus arrêter.
-    _inFlight?.cancel('nouvelle recherche');
-    _inFlight = null;
-    if (terms.isEmpty) {
-      setState(() => _state = const SearchEmpty());
-      return;
-    }
-
-    final cancelToken = CancelToken();
-    _inFlight = cancelToken;
-
-    // Le repository est lu avant toute attente : après un `await`, le
-    // `BuildContext` n'est plus garanti valide.
-    final repository = context.read<ProductRepository>();
-    setState(() => _state = const SearchLoading());
-
-    try {
-      final state = _barcodePattern.hasMatch(terms)
-          ? await _byBarcode(repository, terms, cancelToken)
-          : await _byTerms(repository, terms, page, cancelToken);
-
-      // Le widget peut avoir été démonté pendant l'attente, et une requête
-      // remplacée ne doit pas écraser l'état de celle qui lui a succédé.
-      if (!mounted || cancelToken != _inFlight) {
-        return;
-      }
-      setState(() => _state = state);
-    } on ApiFailure catch (failure) {
-      if (!mounted || cancelToken != _inFlight) {
-        return;
-      }
-      setState(() => _state = SearchError(failure: failure));
-    } on DioException catch (error) {
-      // Seule l'annulation remonte sous cette forme : elle est délibérée et
-      // n'a pas à produire d'écran d'erreur.
-      if (!CancelToken.isCancel(error)) {
-        rethrow;
-      }
-    }
-  }
-
-  Future<SearchState> _byBarcode(
-    ProductRepository repository,
-    String barcode,
-    CancelToken token,
-  ) async {
-    final product = await repository.fetchByBarcode(
-      barcode,
-      cancelToken: token,
-    );
-    if (product == null) {
-      return SearchEmpty(terms: barcode);
-    }
-    return SearchData(
-      page: ProductPage(products: [product], count: 1, page: 1, pageSize: 1),
-    );
-  }
-
-  Future<SearchState> _byTerms(
-    ProductRepository repository,
-    String terms,
-    int page,
-    CancelToken token,
-  ) async {
-    final results = await repository.search(
-      terms,
-      page: page,
-      cancelToken: token,
-    );
-    if (results.products.isEmpty) {
-      return SearchEmpty(terms: terms);
-    }
-    return SearchData(page: results);
-  }
+  void _search() =>
+      context.read<SearchBloc>().add(SearchTermsChanged(_controller.text));
 
   /// Ouvre le formulaire pour compléter la fiche trouvée.
-  ///
-  /// Rien n'est attendu en retour : le formulaire écrit lui-même dans la
-  /// portée, puis rejoint le stock. Attendre une valeur supposerait que cet
-  /// écran survive à l'aller-retour, ce qui n'est pas garanti : selon le
-  /// chemin emprunté, `go_router` reconstruit la pile et démonte la recherche.
   void _completeAndAdd(Product product) {
     // La date de péremption est ce que le service ne peut pas connaître : elle
     // appartient à l'exemplaire détenu, pas au produit.
@@ -169,22 +86,24 @@ class _SearchPageState extends State<SearchPage> {
                 ),
               ),
               textInputAction: TextInputAction.search,
-              // La recherche part à la validation, et non à chaque frappe :
-              // une requête par caractère saturerait le service. Le debounce
-              // qui permet la recherche au fil de la saisie est le sujet de la
-              // séance 5.
+              // Un événement par frappe : c'est le transformer du bloc, et
+              // non l'écran, qui décide combien de recherches en sortent.
+              onChanged: (terms) =>
+                  context.read<SearchBloc>().add(SearchTermsChanged(terms)),
               onSubmitted: (_) => _search(),
             ),
           ),
-          Expanded(child: _body()),
+          Expanded(
+            child: BlocBuilder<SearchBloc, SearchState>(builder: _body),
+          ),
         ],
       ),
     );
   }
 
   /// Un cas par état, et le compilateur vérifie qu'aucun n'est oublié.
-  Widget _body() {
-    return switch (_state) {
+  Widget _body(BuildContext context, SearchState state) {
+    return switch (state) {
       SearchLoading() => const Center(child: CircularProgressIndicator()),
       SearchEmpty(:final isInitial, :final terms) => _Message(
         icon: isInitial ? Icons.search : Icons.sentiment_dissatisfied,
@@ -200,15 +119,16 @@ class _SearchPageState extends State<SearchPage> {
       SearchData(:final page) => _Results(
         page: page,
         onTap: _completeAndAdd,
-        onPage: (number) => _search(page: number),
+        onPage: (number) =>
+            context.read<SearchBloc>().add(SearchPageRequested(number)),
       ),
     };
   }
 
   /// Traduction d'une panne en phrase lisible.
   ///
-  /// La traduction appartient à l'interface, et non au repository : la couche
-  /// de données nomme la panne, l'écran choisit la phrase affichée.
+  /// La traduction appartient à l'interface, et non au bloc : la couche de
+  /// données nomme la panne, l'écran choisit la phrase affichée.
   String _messageFor(ApiFailure failure) {
     return switch (failure) {
       NetworkUnreachable() =>
