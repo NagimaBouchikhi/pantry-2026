@@ -3,7 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:pantry/blocs/search_cubit.dart';
+import 'package:pantry/blocs/search_bloc.dart';
+import 'package:pantry/blocs/search_event.dart';
 import 'package:pantry/blocs/search_state.dart';
 import 'package:pantry/data/api_failure.dart';
 import 'package:pantry/data/product_repository.dart';
@@ -19,7 +20,7 @@ class SearchPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return BlocProvider(
-      create: (context) => SearchCubit(context.read<ProductRepository>()),
+      create: (context) => SearchBloc(context.read<ProductRepository>()),
 
       child: const _SearchView(),
     );
@@ -42,10 +43,12 @@ class _SearchViewState extends State<_SearchView> {
     super.dispose();
   }
 
-  void _search({int page = 1}) {
-    unawaited(
-      context.read<SearchCubit>().search(_controller.text, page: page),
-    );
+  void _termsChanged(String terms) {
+    context.read<SearchBloc>().add(SearchTermsChanged(terms));
+  }
+
+  void _pageRequested(int page) {
+    context.read<SearchBloc>().add(SearchPageRequested(page));
   }
 
   void _completeAndAdd(Product product) {
@@ -70,16 +73,17 @@ class _SearchViewState extends State<_SearchView> {
                 suffixIcon: IconButton(
                   tooltip: 'Rechercher',
                   icon: const Icon(Icons.arrow_forward),
-                  onPressed: _search,
+                  onPressed: () => _termsChanged(_controller.text),
                 ),
               ),
               textInputAction: TextInputAction.search,
-              onSubmitted: (_) => _search(),
+              onChanged: _termsChanged,
+              onSubmitted: _termsChanged,
             ),
           ),
           // Le BlocBuilder entoure sltm ce qui dépend de l'état.
           Expanded(
-            child: BlocBuilder<SearchCubit, SearchState>(
+            child: BlocBuilder<SearchBloc, SearchState>(
               builder: (context, state) => _body(state),
             ),
           ),
@@ -100,12 +104,12 @@ class _SearchViewState extends State<_SearchView> {
       SearchError(:final failure) => _Message(
         icon: Icons.cloud_off,
         text: _messageFor(failure),
-        onRetry: _search,
+        onRetry: () => _termsChanged(_controller.text),
       ),
       SearchData(:final page) => _Results(
         page: page,
         onTap: _completeAndAdd,
-        onPage: (number) => _search(page: number),
+        onPage: _pageRequested,
       ),
     };
   }
