@@ -1,6 +1,6 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-/// L'état est l'ensemble des codes-barres favoris.
+/// state: les codes barre 
 class FavoritesCubit extends Cubit<Set<String>> {
   FavoritesCubit() : super(const {});
 

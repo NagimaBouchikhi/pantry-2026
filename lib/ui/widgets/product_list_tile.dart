@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:pantry/models/product.dart';
 import 'package:pantry/ui/widgets/expiry_label.dart';
+import 'package:pantry/ui/widgets/favorite_button.dart';
 import 'package:pantry/ui/widgets/product_image.dart';
 
 /// Une ligne de la liste de stock.
@@ -70,7 +71,13 @@ class ProductListTile extends StatelessWidget {
             ),
         ],
       ),
-      trailing: const Icon(Icons.chevron_right),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          FavoriteButton(barcode: product.barcode),
+          const Icon(Icons.chevron_right),
+        ],
+      ),
     );
   }
 }

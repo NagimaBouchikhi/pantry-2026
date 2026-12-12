@@ -4,6 +4,7 @@ import 'package:pantry/models/product.dart';
 import 'package:pantry/theme/pantry_tokens.dart';
 import 'package:pantry/ui/widgets/detail_section.dart';
 import 'package:pantry/ui/widgets/expiry_label.dart';
+import 'package:pantry/ui/widgets/favorite_button.dart';
 import 'package:pantry/ui/widgets/nutri_score_gauge.dart';
 import 'package:pantry/ui/widgets/nutri_score_scale.dart';
 import 'package:pantry/ui/widgets/product_image.dart';
@@ -29,7 +30,10 @@ class ProductDetailPage extends StatelessWidget {
     final tokens = Theme.of(context).extension<PantryTokens>()!;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Fiche produit')),
+      appBar: AppBar(
+        title: const Text('Fiche produit'),
+        actions: [FavoriteButton(barcode: product.barcode)],
+      ),
       // ListView plutôt que Column : la fiche doit défiler dès que la fenêtre
       // est basse. Une Column déborderait et afficherait le bandeau rayé.
       body: ListView(
