@@ -8,6 +8,7 @@ import 'package:pantry/data/product_repository.dart';
 import 'package:pantry/router.dart';
 import 'package:pantry/theme/pantry_theme.dart';
 import 'package:pantry/theme/theme_mode_scope.dart';
+import 'package:pantry/blocs/favorites_cubit.dart';
 
 void main() => runApp(const PantryApp());
 
@@ -46,6 +47,7 @@ class _PantryAppState extends State<PantryApp> {
       child: MultiBlocProvider(
         providers: [
           BlocProvider<StockCubit>(create: (_) => StockCubit()),
+          BlocProvider<FavoritesCubit>(create: (_) => FavoritesCubit()),
         ],
         child: ThemeModeScope(
           // Mode choisi dans le menu de la liste (bonus de la séance 3). Une
