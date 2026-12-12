@@ -4,12 +4,16 @@ import 'package:go_router/go_router.dart';
 import 'package:pantry/blocs/favorites_cubit.dart';
 import 'package:pantry/blocs/stock_cubit.dart';
 import 'package:pantry/core/api_client.dart';
+import 'package:pantry/core/app_bloc_observer.dart';
 import 'package:pantry/data/product_repository.dart';
 import 'package:pantry/router.dart';
 import 'package:pantry/theme/pantry_theme.dart';
 import 'package:pantry/theme/theme_mode_scope.dart';
 
-void main() => runApp(const PantryApp());
+void main() {
+  Bloc.observer = AppBlocObserver();
+  runApp(const PantryApp());
+}
 
 /// Racine de l'application.
 ///
