@@ -1,4 +1,5 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:injectable/injectable.dart';
 
 /// Les codes-barres des produits marqués comme favoris.
 ///
@@ -8,6 +9,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 /// Chaque opération émet un **nouvel** ensemble. Un `Set` se compare par
 /// identité : modifier l'ensemble courant puis l'émettre laisserait l'état
 /// « égal » au précédent, et rien ne serait reconstruit.
+
+@lazySingleton
 class FavoritesCubit extends Cubit<Set<String>> {
   FavoritesCubit() : super(const {});
 
