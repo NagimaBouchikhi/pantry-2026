@@ -28,12 +28,7 @@ class SearchPage extends StatelessWidget {
   const SearchPage({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return BlocProvider(
-      create: (context) => SearchBloc(context.read<ProductRepository>()),
-      child: const _SearchView(),
-    );
-  }
+  Widget build(BuildContext context) => const _SearchView();
 }
 
 class _SearchView extends StatefulWidget {
