@@ -43,7 +43,7 @@ const bool useOfflineMocks = bool.fromEnvironment('PANTRY_OFFLINE');
 /// lèvent donc pas d'exception et sont lus comme des réponses, ce qui est
 /// nécessaire pour traiter le `404` d'un produit absent comme un cas nominal
 /// plutôt que comme une panne.
-Dio createDio() {
+Dio createDio({Interceptor? authInterceptor}) {
   final dio = Dio(
     BaseOptions(
       baseUrl: apiBaseUrl,
@@ -52,6 +52,9 @@ Dio createDio() {
       validateStatus: (status) => status != null && status < 500,
     ),
   );
+  if (authInterceptor != null) {
+    dio.interceptors.add(authInterceptor);
+  }
 
   // L'ordre compte : les intercepteurs voient la requête dans leur ordre
   // d'enregistrement, et les mocks doivent trouver les paramètres de panne
