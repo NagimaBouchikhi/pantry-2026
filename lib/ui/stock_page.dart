@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:pantry/blocs/favorites_cubit.dart';
 import 'package:pantry/blocs/stock_cubit.dart';
+import 'package:pantry/blocs/auth_cubit.dart';
 import 'package:pantry/blocs/stock_state.dart';
 import 'package:pantry/models/product.dart';
 import 'package:pantry/ui/widgets/product_list_tile.dart';
@@ -69,6 +70,19 @@ class _StockPageState extends State<StockPage> {
             onPressed: () => context.push('/add'),
           ),
           const ThemeModeMenu(),
+          BlocBuilder<AuthCubit, AuthState>(
+            builder:(context, state) => switch (state) {
+              SignedIn(:final username) => TextButton(
+                onPressed: context.read<AuthCubit>().signOut,   
+                child: Text(username),
+              ),
+              _ => IconButton(
+                tooltip: 'Se connnecter',
+                icon: const Icon(Icons.login),
+                onPressed: () => context.push('/login'),
+              ),
+            } ,
+          )
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
