@@ -5,6 +5,9 @@ import 'package:go_router/go_router.dart';
 import 'package:pantry/blocs/stock_cubit.dart';
 import 'package:pantry/models/product.dart';
 import 'package:pantry/ui/add_product_page.dart';
+import 'package:pantry/ui/add_product_page.dart';
+import 'package:pantry/ui/login_page.dart';
+import 'package:pantry/ui/product_detail_page.dart';
 import 'package:pantry/ui/product_detail_page.dart';
 import 'package:pantry/ui/search_page.dart';
 import 'package:pantry/ui/stock_page.dart';
@@ -63,6 +66,11 @@ GoRouter createRouter() {
                     : ProductDetailPage(product: matches.first),
               );
             },
+          ),
+          GoRoute(
+            path: 'login',
+            pageBuilder: (context, state) =>
+              const MaterialPage(name: 'login', child: LoginPage()),
           ),
           GoRoute(
             path: 'search',
